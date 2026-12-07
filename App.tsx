@@ -23,6 +23,9 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState('');
   const [createProjectVisible, setCreateProjectVisible] = useState(false);
   const [projectNameDraft, setProjectNameDraft] = useState('');
+  const [renameProjectVisible, setRenameProjectVisible] = useState(false);
+  const [renameProjectId, setRenameProjectId] = useState('');
+  const [renameProjectDraft, setRenameProjectDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'Explorer' | 'Properties' | 'Script'>('Explorer');
   const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
@@ -64,7 +67,20 @@ export default function App() {
     setProjects(next); setActiveProjectId(id); setObjects([spawn]); setScript(DEFAULT_SCRIPT); setSelectedId(spawn.id); setProjectNameDraft(''); setCreateProjectVisible(false); setActiveTab('Explorer');
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => Alert.alert('Save failed', 'Could not save the new project.'));
   };
-  const switchProject = (project: Project) => {
+  const beginRenameProject = (project: Project) => {
+    setRenameProjectId(project.id);
+    setRenameProjectDraft(project.name);
+    setRenameProjectVisible(true);
+  };
+  const renameProject = () => {
+    const name = renameProjectDraft.trim();
+    if (!name) { Alert.alert('Project name required', 'Enter a name for your game project.'); return; }
+    const next = projects.map(p => p.id === renameProjectId ? { ...p, name, updatedAt: new Date().toISOString() } : p);
+    setProjects(next);
+    AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => Alert.alert('Save failed', 'Could not save the project name.'));
+    setRenameProjectVisible(false);
+  };
+n  const switchProject = (project: Project) => {
     const next = projects.map(p => p.id === activeProjectId ? { ...p, objects, script, updatedAt: new Date().toISOString() } : p);
     setProjects(next); setActiveProjectId(project.id); setObjects(project.objects); setScript(project.script || DEFAULT_SCRIPT); setSelectedId(project.objects?.[0]?.id || null);
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => {});
@@ -158,7 +174,9 @@ export default function App() {
 
   const saveProject = async () => {
     try {
-      await AsyncStorage.setItem(PROJECT_KEY, JSON.stringify({ version: 1, objects, selectedId, script, savedAt: new Date().toISOString() }));
+      const next = projects.map(p => p.id === activeProjectId ? { ...p, objects, script, updatedAt: new Date().toISOString() } : p);
+      setProjects(next);
+      await AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next));
       Alert.alert('Saved', 'Project saved on this device.');
     } catch {
       Alert.alert('Save failed', 'Unable to save this project on the device.');
@@ -215,7 +233,7 @@ export default function App() {
           <View style={styles.modalActions}><TouchableOpacity onPress={() => setCreateProjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={createProject} style={styles.createButton}><Text style={styles.createButtonText}>Create project</Text></TouchableOpacity></View>
         </View></View>
       </Modal>
-      <View style={styles.statusbar}><TouchableOpacity style={styles.projectPlus} onPress={() => setCreateProjectVisible(true)}><Text style={styles.projectPlusText}>＋</Text></TouchableOpacity><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.projectStrip}>{projects.map(p => <TouchableOpacity key={p.id} onPress={() => switchProject(p)} style={[styles.projectChip, p.id === activeProjectId && styles.projectChipActive]}><Text style={[styles.projectChipText, p.id === activeProjectId && styles.projectChipTextActive]}>{p.name}</Text></TouchableOpacity>)}</ScrollView><Text style={styles.statusLeft}>MINLU STUDIO  •  BUILD 0.2.0</Text><Text style={styles.statusRight}>{objects.length} OBJECTS  •  LANDSCAPE MODE</Text></View>
+      <View style={styles.statusbar}><TouchableOpacity style={styles.projectPlus} onPress={() => setCreateProjectVisible(true)}><Text style={styles.projectPlusText}>＋</Text></TouchableOpacity><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.projectStrip}>{projects.map(p => <TouchableOpacity key={p.id} onPress={() => switchProject(p)} onLongPress={() => beginRenameProject(p)} delayLongPress={450} style={[styles.projectChip, p.id === activeProjectId && styles.projectChipActive]}><Text style={[styles.projectChipText, p.id === activeProjectId && styles.projectChipTextActive]}>{p.name}</Text></TouchableOpacity>)}</ScrollView><Text style={styles.statusLeft}>MINLU STUDIO  •  BUILD 0.2.0</Text><Text style={styles.statusRight}>{objects.length} OBJECTS  •  LANDSCAPE MODE</Text></View>
     </SafeAreaView>
   );
 }
