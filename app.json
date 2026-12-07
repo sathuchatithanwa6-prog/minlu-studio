@@ -15,9 +15,6 @@
       "edgeToEdgeEnabled": true,
       "softwareKeyboardLayoutMode": "pan"
     },
-    "plugins": [
-      "expo-gl"
-    ],
     "platforms": [
       "android",
       "ios"
