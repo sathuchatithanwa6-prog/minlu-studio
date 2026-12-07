@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Minlu Studio",
+    "slug": "minlu-studio",
+    "version": "0.1.0",
+    "orientation": "landscape",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.minlu.studio"
+    },
+    "android": {
+      "package": "com.minlu.studio",
+      "edgeToEdgeEnabled": true,
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "plugins": [
+      "expo-gl"
+    ]
+  }
+}
