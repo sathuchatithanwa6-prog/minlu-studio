@@ -36,7 +36,7 @@ export default function App() {
   const loadedRef = useRef(false);
   const editorState = useRef({ objects, selectedId, angle });
   editorState.current = { objects, selectedId, angle };
-  const selected = objects.find(o => o.id === selectedId) || objects[0];
+  const selected = objects.find(o => o.id === selectedId);
 
   useEffect(() => {
     AsyncStorage.getItem(PROJECT_KEY).then(async raw => {
@@ -120,8 +120,9 @@ export default function App() {
   };
   const removeSelected = () => {
     if (!selected) return;
-    setObjects(prev => prev.filter(o => o.id !== selected.id));
-    setSelectedId(null);
+    const next = objects.filter(o => o.id !== selected.id);
+    setObjects(next);
+    setSelectedId(next[0]?.id || null);
   };
 
   const pan = useRef({ x: 0, y: 0 });
@@ -206,12 +207,14 @@ export default function App() {
   const axisEditor = (label: string, key: 'position' | 'rotation' | 'scale') => (
     <View style={styles.propRow}>
       <Text style={styles.propLabel}>{label}</Text>
-      {(['X', 'Y', 'Z'] as const).map((axis, i) => (
-        <View key={axis} style={styles.axisBox}>
-          <Text style={styles.axisLabel}>{axis}</Text>
-          <TextInput keyboardType="numeric" selectTextOnFocus value={String(selected?.[key][i] ?? '')} onChangeText={v => patchSelected(key, i, v)} style={styles.axisInput} />
-        </View>
-      ))}
+      <View style={styles.axisRow}>
+        {(['X', 'Y', 'Z'] as const).map((axis, i) => (
+          <View key={axis} style={styles.axisBox}>
+            <Text style={styles.axisLabel}>{axis}</Text>
+            <TextInput keyboardType="numeric" selectTextOnFocus value={String(selected?.[key][i] ?? '')} onChangeText={v => patchSelected(key, i, v)} style={styles.axisInput} />
+          </View>
+        ))}
+      </View>
     </View>
   );
 
@@ -320,6 +323,7 @@ const styles = StyleSheet.create({
   renameObjectButton: { backgroundColor: '#292443', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 5 },
   renameObjectText: { color: '#cfc3ff', fontSize: 8, fontWeight: '900' },
   propRow: { marginBottom: 15 },
+  axisRow: { flexDirection: 'row', gap: 6 },
   propLabel: { color: '#8792ad', fontSize: 8, fontWeight: '900', letterSpacing: 1, marginBottom: 7 },
   axisBox: { flex: 1, backgroundColor: '#1b2233', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 5 },
   axisLabel: { color: '#8490aa', fontSize: 8, marginBottom: 3 },
