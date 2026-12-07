@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minlu Studio</title>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<style>
+:root{color-scheme:dark;--bg:#0b0b12;--panel:#14141f;--line:#29293a;--accent:#a78bfa;--muted:#9998ad}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f1ff;font:14px system-ui,sans-serif;height:100dvh;overflow:hidden}.top{height:54px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#10101a}.brand{font-weight:800;letter-spacing:.4px}.brand span{color:var(--accent)}button{background:#242236;color:#f4f1ff;border:1px solid #39364e;border-radius:8px;padding:8px 11px;font-weight:600;cursor:pointer}button.primary{background:#7654cf;border-color:#9878ed}.layout{height:calc(100dvh - 54px);display:grid;grid-template-columns:210px 1fr 240px;grid-template-rows:minmax(220px,1fr) 190px}.panel{background:var(--panel);border:1px solid var(--line);min-width:0;overflow:auto}.left{grid-row:1/3}.right{grid-column:3;grid-row:1/3}.center{position:relative;min-width:0;min-height:0;background:#0d0d16}.panel h3{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:0;padding:13px;border-bottom:1px solid var(--line)}.tools{display:flex;flex-wrap:wrap;gap:6px;padding:10px}.tree{padding:8px}.tree button{display:block;width:100%;text-align:left;margin:3px 0;background:transparent;border-color:transparent}.tree button.active{background:#30264b;border-color:#624c91}.prop{padding:12px;border-bottom:1px solid var(--line)}.prop label{display:block;color:var(--muted);font-size:12px;margin-bottom:5px}.prop input{width:100%;background:#0d0d16;color:white;border:1px solid #373448;border-radius:6px;padding:7px}.xyz{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.bottom{grid-column:2;grid-row:2;display:flex;flex-direction:column}.bottom textarea{flex:1;resize:none;background:#0d0d16;color:#d9d2ff;border:0;padding:12px;font:13px ui-monospace,monospace;outline:none}.bar{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);color:var(--muted);font-size:12px}#view{width:100%;height:100%;display:block}.hint{position:absolute;bottom:10px;left:12px;color:#aaa8bd;font-size:11px;background:#11111acc;padding:6px 9px;border-radius:6px}.empty{color:var(--muted);padding:12px;font-size:12px}@media(max-width:760px){.layout{grid-template-columns:130px 1fr;grid-template-rows:minmax(240px,1fr) 165px 190px}.left{grid-row:1/4}.right{grid-column:2;grid-row:3}.bottom{grid-column:2;grid-row:2}.center{grid-column:2;grid-row:1}.panel h3{padding:9px}.tools{padding:7px}.tools button{padding:7px;font-size:11px}.prop{padding:8px}}
+</style></head>
+<body>
+<header class="top"><div class="brand">✦ <span>MINLU</span> STUDIO <small style="color:#777">BETA</small></div><div style="display:flex;gap:7px"><button id="save">Export project</button><button class="primary" id="new">New scene</button></div></header>
+<main class="layout">
+<aside class="panel left"><h3>Explorer</h3><div class="tools"><button data-add="Box">＋ Block</button><button data-add="Sphere">＋ Sphere</button><button data-add="Cylinder">＋ Cylinder</button></div><div id="tree" class="tree"></div></aside>
+<section class="center"><canvas id="view"></canvas><div class="hint">ลากเพื่อหมุนมุมมอง · เลือกวัตถุจาก Explorer</div></section>
+<aside class="panel right"><h3>Properties</h3><div id="inspector" class="empty">เลือกวัตถุเพื่อแก้ไขคุณสมบัติ</div></aside>
+<section class="panel bottom"><div class="bar"><b>Luau Script</b><span>Editor preview · ยังไม่รันสคริปต์</span></div><textarea id="code" spellcheck="false">-- Minlu Studio
+-- เขียน Luau script ของคุณที่นี่
+
+local part = workspace:WaitForChild("Part")
+part.Transparency = 0
+</textarea></section>
+</main>
+<script type="module">
+import * as THREE from 'three';
+const canvas=document.querySelector('#view'),scene=new THREE.Scene();scene.background=new THREE.Color(0x10101b);
+const camera=new THREE.PerspectiveCamera(55,1,.1,1000);camera.position.set(7,6,9);camera.lookAt(0,0,0);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+scene.add(new THREE.HemisphereLight(0xffffff,0x555577,2));const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(5,10,7);scene.add(light);
+const grid=new THREE.GridHelper(30,30,0x66558d,0x29263c);scene.add(grid);
+let objects=[],selected=null,counter=0;
+function resize(){const r=canvas.getBoundingClientRect();renderer.setSize(r.width,r.height,false);camera.aspect=r.width/r.height;camera.updateProjectionMatrix()}new ResizeObserver(resize).observe(canvas);resize();
+function add(type){let geo=type==='Sphere'?new THREE.SphereGeometry(.7,24,16):type==='Cylinder'?new THREE.CylinderGeometry(.6,.6,1.3,24):new THREE.BoxGeometry(1.3,1.3,1.3);const mat=new THREE.MeshStandardMaterial({color:0x9878ed,roughness:.65});const mesh=new THREE.Mesh(geo,mat);mesh.name=type+'_'+(++counter);mesh.position.set((Math.random()-.5)*3,.7,(Math.random()-.5)*3);scene.add(mesh);objects.push(mesh);select(mesh)}
+function select(o){selected=o;renderTree();renderInspector()}
+function renderTree(){const el=document.querySelector('#tree');el.innerHTML='';if(!objects.length){el.innerHTML='<div class="empty">ยังไม่มีวัตถุในฉาก</div>';return}objects.forEach(o=>{const b=document.createElement('button');b.textContent='◇ '+o.name;b.className=o===selected?'active':'';b.onclick=()=>select(o);el.append(b)})}
+function field(label,key,axis){const v=axis?selected.position[axis]:selected[key];return '<div class="prop"><label>'+label+'</label><input data-key="'+key+'" '+(axis?'data-axis="'+axis+'"':'')+' type="'+(typeof v==='number'?'number':'text')+'" step=".1" value="'+v+'"></div>'}
+function renderInspector(){const el=document.querySelector('#inspector');if(!selected){el.innerHTML='เลือกวัตถุเพื่อแก้ไขคุณสมบัติ';return}el.innerHTML='<div class="prop"><label>Name</label><input id="objname" value="'+selected.name+'"></div>'+['x','y','z'].map(a=>field('Position '+a.toUpperCase(),'position',a)).join('')+['x','y','z'].map(a=>field('Rotation '+a.toUpperCase(),'rotation',a)).join('')+['x','y','z'].map(a=>field('Scale '+a.toUpperCase(),'scale',a)).join('')+'<div class="prop"><button id="delete">Delete object</button></div>';el.querySelector('#objname').onchange=e=>{selected.name=e.target.value;renderTree()};el.querySelectorAll('input[data-key]').forEach(i=>i.onchange=()=>{const target=selected[i.dataset.key];target[i.dataset.axis]=Number(i.value)});el.querySelector('#delete').onclick=()=>{scene.remove(selected);objects=objects.filter(o=>o!==selected);selected=null;renderTree();renderInspector()}}
+document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>add(b.dataset.add));
+document.querySelector('#new').onclick=()=>{objects.forEach(o=>scene.remove(o));objects=[];selected=null;counter=0;renderTree();renderInspector()};
+document.querySelector('#save').onclick=()=>{const data={app:'Minlu Studio',version:'0.1.0',objects:objects.map(o=>({name:o.name,type:o.geometry.type,position:o.position.toArray(),rotation:o.rotation.toArray(),scale:o.scale.toArray(),color:'#'+o.material.color.getHexString()})),script:document.querySelector('#code').value};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.download='minlu-project.json';a.click();URL.revokeObjectURL(a.href)};
+let down=false,lastX=0,lastY=0;canvas.addEventListener('pointerdown',e=>{down=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId)});canvas.addEventListener('pointerup',()=>down=false);canvas.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;const offset=camera.position.clone();const spherical=new THREE.Spherical().setFromVector3(offset);spherical.theta-=dx*.006;spherical.phi=Math.max(.15,Math.min(1.48,spherical.phi+dy*.006));offset.setFromSpherical(spherical);camera.position.copy(offset);camera.lookAt(0,0,0)});
+function animate(){requestAnimationFrame(animate);renderer.render(scene,camera)}animate();add('Box');renderTree();
+</script></body></html>
