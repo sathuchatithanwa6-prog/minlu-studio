@@ -10,7 +10,8 @@ type Project = { id: string; name: string; objects: SceneObject[]; script: strin
 type SceneObject = { id: string; name: string; type: Primitive; position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] };
 
 const PROJECT_KEY = 'minlu-studio-projects-v1';
-const DEFAULT_SCRIPT = '-- Minlu Studio | Luau editor\\nprint(\"Hello, Minlu!\")';
+const DEFAULT_SCRIPT = `-- Minlu Studio | Luau editor
+print("Hello, Minlu!")`;
 
 const makeObject = (type: Primitive, n: number): SceneObject => ({
   id: String(Date.now()) + '-' + n, name: type + n, type,
@@ -80,7 +81,7 @@ export default function App() {
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => Alert.alert('Save failed', 'Could not save the project name.'));
     setRenameProjectVisible(false);
   };
-n  const switchProject = (project: Project) => {
+  const switchProject = (project: Project) => {
     const next = projects.map(p => p.id === activeProjectId ? { ...p, objects, script, updatedAt: new Date().toISOString() } : p);
     setProjects(next); setActiveProjectId(project.id); setObjects(project.objects); setScript(project.script || DEFAULT_SCRIPT); setSelectedId(project.objects?.[0]?.id || null);
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => {});
@@ -231,6 +232,14 @@ n  const switchProject = (project: Project) => {
           <Text style={styles.createSubtitle}>Choose a project name. This will also be your game name.</Text>
           <TextInput value={projectNameDraft} onChangeText={setProjectNameDraft} placeholder="My new game" placeholderTextColor="#75809a" autoFocus style={styles.projectNameInput} />
           <View style={styles.modalActions}><TouchableOpacity onPress={() => setCreateProjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={createProject} style={styles.createButton}><Text style={styles.createButtonText}>Create project</Text></TouchableOpacity></View>
+        </View></View>
+      </Modal>
+      <Modal transparent visible={renameProjectVisible} animationType="fade" onRequestClose={() => setRenameProjectVisible(false)}>
+        <View style={styles.modalShade}><View style={styles.createCard}>
+          <Text style={styles.createTitle}>Rename game project</Text>
+          <Text style={styles.createSubtitle}>Press and hold a project tab to rename it.</Text>
+          <TextInput value={renameProjectDraft} onChangeText={setRenameProjectDraft} placeholder="Game name" placeholderTextColor="#75809a" autoFocus style={styles.projectNameInput} />
+          <View style={styles.modalActions}><TouchableOpacity onPress={() => setRenameProjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={renameProject} style={styles.createButton}><Text style={styles.createButtonText}>Save name</Text></TouchableOpacity></View>
         </View></View>
       </Modal>
       <View style={styles.statusbar}><TouchableOpacity style={styles.projectPlus} onPress={() => setCreateProjectVisible(true)}><Text style={styles.projectPlusText}>＋</Text></TouchableOpacity><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.projectStrip}>{projects.map(p => <TouchableOpacity key={p.id} onPress={() => switchProject(p)} onLongPress={() => beginRenameProject(p)} delayLongPress={450} style={[styles.projectChip, p.id === activeProjectId && styles.projectChipActive]}><Text style={[styles.projectChipText, p.id === activeProjectId && styles.projectChipTextActive]}>{p.name}</Text></TouchableOpacity>)}</ScrollView><Text style={styles.statusLeft}>MINLU STUDIO  •  BUILD 0.2.0</Text><Text style={styles.statusRight}>{objects.length} OBJECTS  •  LANDSCAPE MODE</Text></View>
