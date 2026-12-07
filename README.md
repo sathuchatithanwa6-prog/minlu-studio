@@ -25,3 +25,8 @@ A native mobile 3D creation studio for Android and iOS. The app is designed for 
 This is the initial native editor foundation, not a complete Roblox Studio replacement. Luau execution, Roblox account sign-in, live Roblox profile/avatar retrieval, Roblox place-file compatibility, cloud collaboration, asset pipeline, and Roblox publishing are not implemented. The Spawn Point is currently a scene object; Roblox-style character movement and a connected Roblox play session are not implemented. The Save control writes the current scene and script to the app's local device storage. Automatic saving also runs after edits. Portable project-file import/export is not implemented yet.
 
 The app is not an official Roblox product and does not claim to provide Roblox Studio's proprietary capabilities.
+
+
+## Project management update
+- Rename an existing game project by pressing and holding its project tab.
+- Manual Save preserves the full project list and updates the active project.
