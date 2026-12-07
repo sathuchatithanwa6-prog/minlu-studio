@@ -26,6 +26,13 @@ const rules = [
     historical: true
   },
   {
+    id: "legacy-expo-file-system",
+    test: /Plugin with id ['"]maven['"] not found|project ':expo-file-system'.*does not specify.*compileSdk|Autolinking is not set up in settings\.gradle/i,
+    title: "Expo native module is outdated or Android autolinking is incomplete",
+    cause: "The build log shows the legacy Maven plugin error in expo-file-system and/or Expo modules not being registered through settings.gradle. These errors commonly indicate that the installed native package version does not match the Expo SDK or that prebuild did not generate the expected autolinking setup.",
+    fix: "Install the SDK-compatible expo-file-system with npx expo install expo-file-system, run npx expo install --check, then regenerate the Android project with npx expo prebuild --clean --platform android. Inspect the generated settings.gradle only after confirming package compatibility."
+  },
+  {
     id: "expo-sdk-package-mismatch",
     test: /Expected package.*expo|Unsatisfied version.*expo|does not satisfy.*expo|ERESOLVE.*peer/i,
     title: "Expo SDK package-version mismatch",
