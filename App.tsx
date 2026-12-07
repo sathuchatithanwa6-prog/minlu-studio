@@ -1,0 +1,194 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, PanResponder, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView } from 'react-native';
+import { GLView } from 'expo-gl';
+import { Renderer } from 'expo-three';
+import * as THREE from 'three';
+
+type Primitive = 'Box' | 'Sphere' | 'Cylinder';
+type SceneObject = { id: string; name: string; type: Primitive; position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] };
+
+const makeObject = (type: Primitive, n: number): SceneObject => ({
+  id: String(Date.now()) + '-' + n, name: type + n, type,
+  position: [n * 1.4, 0.6, 0], rotation: [0, 0, 0], scale: [1, 1, 1]
+});
+
+export default function App() {
+  const [objects, setObjects] = useState<SceneObject[]>([makeObject('Box', 1)]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'Explorer' | 'Properties' | 'Script'>('Explorer');
+  const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
+  const [angle, setAngle] = useState({ x: 0.45, y: 0.7 });
+  const [revision, setRevision] = useState(0);
+  const selected = objects.find(o => o.id === selectedId) || objects[0];
+
+  const add = (type: Primitive) => {
+    const next = makeObject(type, objects.length + 1);
+    setObjects(prev => [...prev, next]);
+    setSelectedId(next.id);
+    setActiveTab('Properties');
+  };
+  const patchSelected = (key: 'position' | 'rotation' | 'scale', axis: number, value: string) => {
+    const num = Number(value);
+    if (!Number.isFinite(num) || !selected) return;
+    setObjects(prev => prev.map(o => o.id === selected.id ? { ...o, [key]: o[key].map((v, i) => i === axis ? num : v) as [number, number, number] } : o));
+  };
+  const removeSelected = () => {
+    if (!selected) return;
+    setObjects(prev => prev.filter(o => o.id !== selected.id));
+    setSelectedId(null);
+  };
+
+  const pan = useRef({ x: 0, y: 0 });
+  const responder = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { pan.current = { x: 0, y: 0 }; },
+    onPanResponderMove: (_, g) => {
+      setAngle(a => ({ x: Math.max(-1.25, Math.min(1.25, a.x + (g.dy - pan.current.y) * 0.004)), y: a.y + (g.dx - pan.current.x) * 0.004 }));
+      pan.current = { x: g.dx, y: g.dy };
+    }
+  }), []);
+
+  const onContextCreate = async (gl: any) => {
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x10131d);
+    const camera = new THREE.PerspectiveCamera(50, gl.drawingBufferWidth / gl.drawingBufferHeight, 0.1, 1000);
+    const renderer = new Renderer({ gl });
+    renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight);
+    renderer.setClearColor(0x10131d);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x38405a, 2));
+    const light = new THREE.DirectionalLight(0xffffff, 2.2);
+    light.position.set(5, 8, 6);
+    scene.add(light);
+    const grid = new THREE.GridHelper(30, 30, 0x53617c, 0x293247);
+    scene.add(grid);
+    const axes = new THREE.AxesHelper(2);
+    scene.add(axes);
+    const group = new THREE.Group();
+    scene.add(group);
+    objects.forEach(o => {
+      const geometry = o.type === 'Box' ? new THREE.BoxGeometry(1, 1, 1) : o.type === 'Sphere' ? new THREE.SphereGeometry(0.65, 24, 16) : new THREE.CylinderGeometry(0.55, 0.55, 1, 24);
+      const material = new THREE.MeshStandardMaterial({ color: o.id === selectedId ? 0x8b6cff : 0x47c7df, roughness: 0.55, metalness: 0.12 });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...o.position);
+      mesh.rotation.set(...o.rotation);
+      mesh.scale.set(...o.scale);
+      group.add(mesh);
+    });
+    let frame = 0;
+    const render = () => {
+      frame = requestAnimationFrame(render);
+      const radius = 11;
+      camera.position.set(radius * Math.cos(angle.x) * Math.sin(angle.y), radius * Math.sin(angle.x) + 3, radius * Math.cos(angle.x) * Math.cos(angle.y));
+      camera.lookAt(0, 0.5, 0);
+      renderer.render(scene, camera);
+      gl.endFrameEXP();
+    };
+    render();
+    return () => cancelAnimationFrame(frame);
+  };
+
+  useEffect(() => { setRevision(v => v + 1); }, [objects, selectedId, angle]);
+
+  const exportScene = () => Alert.alert('Project saved', 'Scene data is ready to export. Native file export will be added in the next build.');
+  const axisEditor = (label: string, key: 'position' | 'rotation' | 'scale') => (
+    <View style={styles.propRow}>
+      <Text style={styles.propLabel}>{label}</Text>
+      {(['X', 'Y', 'Z'] as const).map((axis, i) => (
+        <View key={axis} style={styles.axisBox}>
+          <Text style={styles.axisLabel}>{axis}</Text>
+          <TextInput keyboardType="numeric" selectTextOnFocus value={String(selected?.[key][i] ?? '')} onChangeText={v => patchSelected(key, i, v)} style={styles.axisInput} />
+        </View>
+      ))}
+    </View>
+  );
+
+  return (
+    <SafeAreaView style={styles.root}>
+      <StatusBar hidden />
+      <View style={styles.topbar}>
+        <View style={styles.brand}><View style={styles.logo}><Text style={styles.logoText}>M</Text></View><View><Text style={styles.brandName}>MINLU STUDIO</Text><Text style={styles.brandSub}>MOBILE 3D CREATOR</Text></View></View>
+        <View style={styles.topActions}><Text style={styles.status}>● LOCAL PROJECT</Text><TouchableOpacity style={styles.saveButton} onPress={exportScene}><Text style={styles.saveText}>SAVE</Text></TouchableOpacity></View>
+      </View>
+      <View style={styles.workspace}>
+        <View style={styles.viewport}>
+          <View style={styles.viewportHeader}><Text style={styles.viewportTitle}>3D VIEWPORT</Text><Text style={styles.viewportHint}>DRAG TO ORBIT</Text></View>
+          <View style={styles.glWrap} {...responder.panHandlers}>
+            <GLView key={revision} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+            <View pointerEvents="none" style={styles.axisBadge}><Text style={styles.axisBadgeText}>X  Y  Z</Text></View>
+          </View>
+          <View style={styles.toolbar}>
+            <TouchableOpacity style={styles.tool} onPress={() => add('Box')}><Text style={styles.toolIcon}>▧</Text><Text style={styles.toolText}>BOX</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.tool} onPress={() => add('Sphere')}><Text style={styles.toolIcon}>◉</Text><Text style={styles.toolText}>SPHERE</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.tool} onPress={() => add('Cylinder')}><Text style={styles.toolIcon}>▤</Text><Text style={styles.toolText}>CYLINDER</Text></TouchableOpacity>
+            <View style={styles.toolDivider} />
+            <TouchableOpacity style={styles.tool} onPress={removeSelected}><Text style={styles.toolIcon}>⌫</Text><Text style={styles.toolText}>DELETE</Text></TouchableOpacity>
+          </View>
+        </View>
+        <View style={styles.sidePanel}>
+          <View style={styles.tabs}>
+            {(['Explorer', 'Properties', 'Script'] as const).map(tab => <TouchableOpacity key={tab} onPress={() => setActiveTab(tab)} style={[styles.tab, activeTab === tab && styles.activeTab]}><Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text></TouchableOpacity>)}
+          </View>
+          {activeTab === 'Explorer' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>WORKSPACE</Text>{objects.map(o => <TouchableOpacity key={o.id} onPress={() => setSelectedId(o.id)} style={[styles.treeItem, selectedId === o.id && styles.selectedTree]}><Text style={styles.treeIcon}>{o.type === 'Box' ? '▧' : o.type === 'Sphere' ? '◉' : '▤'}</Text><Text style={styles.treeName}>{o.name}</Text><Text style={styles.treeType}>{o.type}</Text></TouchableOpacity>)}</ScrollView>}
+          {activeTab === 'Properties' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>SELECTED OBJECT</Text><Text style={styles.objectName}>{selected?.name || 'No object selected'}</Text>{selected && <>{axisEditor('POSITION', 'position')}{axisEditor('ROTATION', 'rotation')}{axisEditor('SCALE', 'scale')}<TouchableOpacity style={styles.deleteButton} onPress={removeSelected}><Text style={styles.deleteText}>DELETE OBJECT</Text></TouchableOpacity></>}</ScrollView>}
+          {activeTab === 'Script' && <View style={styles.scriptPanel}><Text style={styles.sectionLabel}>LUAU EDITOR</Text><TextInput multiline value={script} onChangeText={setScript} autoCapitalize="none" autoCorrect={false} spellCheck={false} style={styles.codeInput} /><Text style={styles.scriptNote}>Editor only · Luau runtime is not connected yet</Text></View>}
+        </View>
+      </View>
+      <View style={styles.statusbar}><Text style={styles.statusLeft}>MINLU STUDIO  •  BUILD 0.1.0</Text><Text style={styles.statusRight}>{objects.length} OBJECTS  •  LANDSCAPE MODE</Text></View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: '#0b0d14' },
+  topbar: { height: 54, backgroundColor: '#111522', borderBottomWidth: 1, borderBottomColor: '#252b3c', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  logo: { width: 32, height: 32, borderRadius: 9, backgroundColor: '#7558dc', alignItems: 'center', justifyContent: 'center' },
+  logoText: { color: 'white', fontWeight: '900', fontSize: 19 },
+  brandName: { color: '#f1f3fb', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 },
+  brandSub: { color: '#77819b', fontSize: 8, letterSpacing: 1.5, marginTop: 2 },
+  topActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  status: { color: '#59d6a4', fontSize: 9, fontWeight: '800' },
+  saveButton: { backgroundColor: '#7558dc', paddingHorizontal: 17, paddingVertical: 8, borderRadius: 7 },
+  saveText: { color: 'white', fontSize: 10, fontWeight: '900', letterSpacing: 1 },
+  workspace: { flex: 1, flexDirection: 'row', padding: 8, gap: 8 },
+  viewport: { flex: 1, backgroundColor: '#10131d', borderWidth: 1, borderColor: '#262d40', borderRadius: 10, overflow: 'hidden' },
+  viewportHeader: { height: 32, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#171c2a' },
+  viewportTitle: { color: '#b9c2d8', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
+  viewportHint: { color: '#707b95', fontSize: 8, letterSpacing: 1 },
+  glWrap: { flex: 1, overflow: 'hidden' },
+  axisBadge: { position: 'absolute', top: 9, left: 9, backgroundColor: '#171c2acc', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 5 },
+  axisBadgeText: { color: '#a9b5d0', fontSize: 9, fontWeight: '800' },
+  toolbar: { height: 55, borderTopWidth: 1, borderTopColor: '#262d40', backgroundColor: '#151a27', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-evenly' },
+  tool: { minWidth: 48, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  toolIcon: { color: '#b8a7ff', fontSize: 17 },
+  toolText: { color: '#9ba6c0', fontSize: 7, fontWeight: '900', letterSpacing: 0.5 },
+  toolDivider: { height: 28, width: 1, backgroundColor: '#30384c' },
+  sidePanel: { width: '31%', minWidth: 190, maxWidth: 280, backgroundColor: '#121725', borderWidth: 1, borderColor: '#262d40', borderRadius: 10, overflow: 'hidden' },
+  tabs: { height: 37, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#2a3145' },
+  tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  activeTab: { borderBottomWidth: 2, borderBottomColor: '#9277ff' },
+  tabText: { color: '#7f8aa4', fontSize: 9, fontWeight: '700' },
+  activeTabText: { color: '#d4caff' },
+  panelBody: { padding: 11 },
+  sectionLabel: { color: '#7c88a3', fontSize: 8, fontWeight: '900', letterSpacing: 1.4, marginBottom: 10 },
+  treeItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 8, borderRadius: 6, gap: 8 },
+  selectedTree: { backgroundColor: '#292443' },
+  treeIcon: { color: '#a895ff', fontSize: 13 },
+  treeName: { color: '#e0e5f2', fontSize: 10, flex: 1, fontWeight: '600' },
+  treeType: { color: '#78839d', fontSize: 8 },
+  objectName: { color: '#f1f3fb', fontSize: 13, fontWeight: '800', marginBottom: 16 },
+  propRow: { marginBottom: 15 },
+  propLabel: { color: '#8792ad', fontSize: 8, fontWeight: '900', letterSpacing: 1, marginBottom: 7 },
+  axisBox: { flex: 1, backgroundColor: '#1b2233', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 5 },
+  axisLabel: { color: '#8490aa', fontSize: 8, marginBottom: 3 },
+  axisInput: { color: '#f0f2fa', fontSize: 10, padding: 0, minHeight: 19 },
+  deleteButton: { marginTop: 6, backgroundColor: '#422332', padding: 10, borderRadius: 6, alignItems: 'center' },
+  deleteText: { color: '#ff9db3', fontSize: 9, fontWeight: '900' },
+  scriptPanel: { flex: 1, padding: 11 },
+  codeInput: { flex: 1, backgroundColor: '#0a0d15', borderWidth: 1, borderColor: '#30384c', borderRadius: 7, color: '#b9e5d4', padding: 9, fontSize: 10, textAlignVertical: 'top', fontFamily: 'monospace' },
+  scriptNote: { color: '#77819b', fontSize: 8, marginTop: 8 },
+  statusbar: { height: 22, backgroundColor: '#111522', borderTopWidth: 1, borderTopColor: '#252b3c', paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  statusLeft: { color: '#737f99', fontSize: 7, fontWeight: '800', letterSpacing: 0.7 },
+  statusRight: { color: '#8f9ab2', fontSize: 7, fontWeight: '800', letterSpacing: 0.7 }
+});
