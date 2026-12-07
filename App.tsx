@@ -7,7 +7,7 @@ import * as THREE from 'three';
 
 type Primitive = 'Box' | 'Sphere' | 'Cylinder' | 'Spawn';
 type Project = { id: string; name: string; objects: SceneObject[]; script: string; updatedAt: string };
-type SceneObject = { id: string; name: string; type: Primitive; position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] };
+type SceneObject = { id: string; name: string; type: Primitive; position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number]; color?: string };
 
 const PROJECT_KEY = 'minlu-studio-projects-v1';
 const DEFAULT_SCRIPT = `-- Minlu Studio | Luau editor
@@ -15,7 +15,7 @@ print("Hello, Minlu!")`;
 
 const makeObject = (type: Primitive, n: number): SceneObject => ({
   id: String(Date.now()) + '-' + n, name: type + n, type,
-  position: type === 'Spawn' ? [0, 0.15, 0] : [n * 1.4, 0.6, 0], rotation: [0, 0, 0], scale: type === 'Spawn' ? [4, 0.3, 4] : [1, 1, 1]
+  position: type === 'Spawn' ? [0, 0.15, 0] : [n * 1.4, 0.6, 0], rotation: [0, 0, 0], scale: type === 'Spawn' ? [4, 0.3, 4] : [1, 1, 1], color: type === 'Spawn' ? '#38c9a0' : '#47c7df'
 });
 
 export default function App() {
@@ -30,6 +30,10 @@ export default function App() {
   const [renameObjectVisible, setRenameObjectVisible] = useState(false);
   const [renameObjectDraft, setRenameObjectDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [undoStack, setUndoStack] = useState<SceneObject[][]>([]);
+  const [redoStack, setRedoStack] = useState<SceneObject[][]>([]);
+  const previousObjectsRef = useRef<SceneObject[] | null>(null);
+  const skipHistoryRef = useRef(false);
   const [activeTab, setActiveTab] = useState<'Explorer' | 'Properties' | 'Script'>('Explorer');
   const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
   const [angle, setAngle] = useState({ x: 0.45, y: 0.7 });
@@ -47,10 +51,19 @@ export default function App() {
         saved = [{ id: 'project-' + Date.now(), name: 'My First Game', objects: legacy?.objects || [makeObject('Spawn', 0)], script: legacy?.script || DEFAULT_SCRIPT, updatedAt: new Date().toISOString() }];
       }
       setProjects(saved);
-      const first = saved[0]; setActiveProjectId(first.id); setObjects(first.objects); setScript(first.script || DEFAULT_SCRIPT); setSelectedId(first.objects?.[0]?.id || null);
+      const first = saved[0]; skipHistoryRef.current = true; previousObjectsRef.current = first.objects; setUndoStack([]); setRedoStack([]); setActiveProjectId(first.id); setObjects(first.objects); setScript(first.script || DEFAULT_SCRIPT); setSelectedId(first.objects?.[0]?.id || null);
       loadedRef.current = true;
     }).catch(() => { loadedRef.current = true; Alert.alert('Project load failed', 'The saved projects could not be opened.'); });
   }, []);
+
+  useEffect(() => {
+    if (skipHistoryRef.current) { skipHistoryRef.current = false; previousObjectsRef.current = objects; return; }
+    if (previousObjectsRef.current && previousObjectsRef.current !== objects) {
+      setUndoStack(stack => [...stack.slice(-49), previousObjectsRef.current as SceneObject[]]);
+      setRedoStack([]);
+    }
+    previousObjectsRef.current = objects;
+  }, [objects]);
 
   useEffect(() => {
     if (!loadedRef.current || !activeProjectId) return;
@@ -67,7 +80,7 @@ export default function App() {
     if (!name) { Alert.alert('Project name required', 'Enter a name for your game project.'); return; }
     const id = 'project-' + Date.now(), spawn = makeObject('Spawn', 0);
     const next = [...projects.map(p => p.id === activeProjectId ? { ...p, objects, script, updatedAt: new Date().toISOString() } : p), { id, name, objects: [spawn], script: DEFAULT_SCRIPT, updatedAt: new Date().toISOString() }];
-    setProjects(next); setActiveProjectId(id); setObjects([spawn]); setScript(DEFAULT_SCRIPT); setSelectedId(spawn.id); setProjectNameDraft(''); setCreateProjectVisible(false); setActiveTab('Explorer');
+    skipHistoryRef.current = true; previousObjectsRef.current = [spawn]; setUndoStack([]); setRedoStack([]); setProjects(next); setActiveProjectId(id); setObjects([spawn]); setScript(DEFAULT_SCRIPT); setSelectedId(spawn.id); setProjectNameDraft(''); setCreateProjectVisible(false); setActiveTab('Explorer');
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => Alert.alert('Save failed', 'Could not save the new project.'));
   };
   const beginRenameProject = (project: Project) => {
@@ -103,8 +116,27 @@ export default function App() {
   };
   const switchProject = (project: Project) => {
     const next = projects.map(p => p.id === activeProjectId ? { ...p, objects, script, updatedAt: new Date().toISOString() } : p);
-    setProjects(next); setActiveProjectId(project.id); setObjects(project.objects); setScript(project.script || DEFAULT_SCRIPT); setSelectedId(project.objects?.[0]?.id || null);
+    skipHistoryRef.current = true; previousObjectsRef.current = project.objects; setUndoStack([]); setRedoStack([]); setProjects(next); setActiveProjectId(project.id); setObjects(project.objects); setScript(project.script || DEFAULT_SCRIPT); setSelectedId(project.objects?.[0]?.id || null);
     AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => {});
+  };
+
+  const undo = () => {
+    if (!undoStack.length) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack(stack => stack.slice(0, -1)); setRedoStack(stack => [...stack, objects]);
+    skipHistoryRef.current = true; previousObjectsRef.current = previous; setObjects(previous);
+    setSelectedId(previous[0]?.id || null);
+  };
+  const redo = () => {
+    if (!redoStack.length) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack(stack => stack.slice(0, -1)); setUndoStack(stack => [...stack, objects]);
+    skipHistoryRef.current = true; previousObjectsRef.current = next; setObjects(next);
+    setSelectedId(next[0]?.id || null);
+  };
+  const setSelectedColor = (color: string) => {
+    if (!selected) return;
+    setObjects(prev => prev.map(o => o.id === selected.id ? { ...o, color } : o));
   };
 
   const add = (type: Primitive) => {
@@ -168,7 +200,7 @@ export default function App() {
       group.clear();
       items.forEach(o => {
         const geometry = (o.type === 'Box' || o.type === 'Spawn') ? new THREE.BoxGeometry(1, 1, 1) : o.type === 'Sphere' ? new THREE.SphereGeometry(0.65, 24, 16) : new THREE.CylinderGeometry(0.55, 0.55, 1, 24);
-        const material = new THREE.MeshStandardMaterial({ color: o.type === 'Spawn' ? 0x38c9a0 : (o.id === selected ? 0x8b6cff : 0x47c7df), roughness: 0.55, metalness: 0.12 });
+        const material = new THREE.MeshStandardMaterial({ color: o.id === selected ? 0x8b6cff : (o.color || (o.type === 'Spawn' ? '#38c9a0' : '#47c7df')), roughness: 0.55, metalness: 0.12 });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.set(...o.position);
         mesh.rotation.set(...o.rotation);
@@ -237,6 +269,8 @@ export default function App() {
             <TouchableOpacity style={styles.tool} onPress={() => add('Sphere')}><Text style={styles.toolIcon}>◉</Text><Text style={styles.toolText}>SPHERE</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={() => add('Cylinder')}><Text style={styles.toolIcon}>▤</Text><Text style={styles.toolText}>CYLINDER</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={duplicateSelected}><Text style={styles.toolIcon}>▣</Text><Text style={styles.toolText}>DUPLICATE</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.tool, !undoStack.length && styles.disabledTool]} onPress={undo} disabled={!undoStack.length}><Text style={styles.toolIcon}>↶</Text><Text style={styles.toolText}>UNDO</Text></TouchableOpacity>
+            <TouchableOpacity style={[styles.tool, !redoStack.length && styles.disabledTool]} onPress={redo} disabled={!redoStack.length}><Text style={styles.toolIcon}>↷</Text><Text style={styles.toolText}>REDO</Text></TouchableOpacity>
             <View style={styles.toolDivider} />
             <TouchableOpacity style={styles.tool} onPress={() => setAngle({ x: 0.45, y: 0.7 })}><Text style={styles.toolIcon}>⌖</Text><Text style={styles.toolText}>RESET VIEW</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={removeSelected}><Text style={styles.toolIcon}>⌫</Text><Text style={styles.toolText}>DELETE</Text></TouchableOpacity>
@@ -247,7 +281,7 @@ export default function App() {
             {(['Explorer', 'Properties', 'Script'] as const).map(tab => <TouchableOpacity key={tab} onPress={() => setActiveTab(tab)} style={[styles.tab, activeTab === tab && styles.activeTab]}><Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text></TouchableOpacity>)}
           </View>
           {activeTab === 'Explorer' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>WORKSPACE</Text>{objects.map(o => <TouchableOpacity key={o.id} onPress={() => setSelectedId(o.id)} onLongPress={() => { setSelectedId(o.id); setRenameObjectDraft(o.name); setRenameObjectVisible(true); }} delayLongPress={450} style={[styles.treeItem, selectedId === o.id && styles.selectedTree]}><Text style={styles.treeIcon}>{o.type === 'Box' ? '▧' : o.type === 'Sphere' ? '◉' : o.type === 'Spawn' ? '⌖' : '▤'}</Text><Text style={styles.treeName}>{o.name}</Text><Text style={styles.treeType}>{o.type === 'Spawn' ? 'Spawn Point' : o.type}</Text></TouchableOpacity>)}</ScrollView>}
-          {activeTab === 'Properties' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>SELECTED OBJECT</Text><View style={styles.objectHeading}><Text style={styles.objectName}>{selected?.name || 'No object selected'}</Text>{selected && <TouchableOpacity onPress={renameSelectedObject} style={styles.renameObjectButton}><Text style={styles.renameObjectText}>RENAME</Text></TouchableOpacity>}</View>{selected && <>{axisEditor('POSITION', 'position') }{axisEditor('ROTATION', 'rotation')}{axisEditor('SCALE', 'scale')}<TouchableOpacity style={styles.deleteButton} onPress={removeSelected}><Text style={styles.deleteText}>DELETE OBJECT</Text></TouchableOpacity></>}</ScrollView>}
+          {activeTab === 'Properties' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>SELECTED OBJECT</Text><View style={styles.objectHeading}><Text style={styles.objectName}>{selected?.name || 'No object selected'}</Text>{selected && <TouchableOpacity onPress={renameSelectedObject} style={styles.renameObjectButton}><Text style={styles.renameObjectText}>RENAME</Text></TouchableOpacity>}</View>{selected && <><Text style={styles.propLabel}>COLOR</Text><View style={styles.colorRow}>{['#47c7df','#8b6cff','#38c9a0','#f2b84b','#f27c9b','#e8edf7','#3b465d'].map(color => <TouchableOpacity key={color} onPress={() => setSelectedColor(color)} style={[styles.colorSwatch,{backgroundColor:color},selected.color===color && styles.colorSwatchActive]} />)}</View>{axisEditor('POSITION', 'position') }{axisEditor('ROTATION', 'rotation')}{axisEditor('SCALE', 'scale')}<TouchableOpacity style={styles.deleteButton} onPress={removeSelected}><Text style={styles.deleteText}>DELETE OBJECT</Text></TouchableOpacity></>}</ScrollView>}
           {activeTab === 'Script' && <View style={styles.scriptPanel}><Text style={styles.sectionLabel}>LUAU EDITOR</Text><TextInput multiline value={script} onChangeText={setScript} autoCapitalize="none" autoCorrect={false} spellCheck={false} style={styles.codeInput} /><Text style={styles.scriptNote}>Editor only · Luau runtime is not connected yet</Text></View>}
         </View>
       </View>
@@ -305,6 +339,10 @@ const styles = StyleSheet.create({
   toolIcon: { color: '#b8a7ff', fontSize: 17 },
   toolText: { color: '#9ba6c0', fontSize: 7, fontWeight: '900', letterSpacing: 0.5 },
   toolDivider: { height: 28, width: 1, backgroundColor: '#30384c' },
+  disabledTool: { opacity: 0.3 },
+  colorRow: { flexDirection: 'row', gap: 7, marginBottom: 15 },
+  colorSwatch: { width: 19, height: 19, borderRadius: 10, borderWidth: 1, borderColor: '#59647d' },
+  colorSwatchActive: { borderWidth: 3, borderColor: '#ffffff' },
   sidePanel: { width: '31%', minWidth: 190, maxWidth: 280, backgroundColor: '#121725', borderWidth: 1, borderColor: '#262d40', borderRadius: 10, overflow: 'hidden' },
   tabs: { height: 37, flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#2a3145' },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
