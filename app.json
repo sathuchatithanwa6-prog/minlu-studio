@@ -17,6 +17,10 @@
     },
     "plugins": [
       "expo-gl"
+    ],
+    "platforms": [
+      "android",
+      "ios"
     ]
   }
 }
