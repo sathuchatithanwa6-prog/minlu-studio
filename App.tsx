@@ -88,7 +88,7 @@ export default function App() {
     return () => cancelAnimationFrame(frame);
   };
 
-  useEffect(() => { setRevision(v => v + 1); }, [objects, selectedId, angle]);
+  useEffect(() => { setRevision(v => v + 1); }, [objects, selectedId]);
 
   const exportScene = () => Alert.alert('Project saved', 'Scene data is ready to export. Native file export will be added in the next build.');
   const axisEditor = (label: string, key: 'position' | 'rotation' | 'scale') => (
