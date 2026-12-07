@@ -9,6 +9,7 @@ on:
       - 'app.json'
       - 'package.json'
       - 'eas.json'
+      - 'scripts/diagnose-android-build.mjs'
       - '.github/workflows/android-apk.yml'
 
 jobs:
@@ -39,19 +40,36 @@ jobs:
 
       - name: Diagnose Expo Android autolinking
         run: |
-          npm ls expo-modules-autolinking expo-gl expo-three --all || true
+          npm ls expo-modules-autolinking expo-gl expo-three expo-asset --all || true
           npx expo-modules-autolinking resolve -p android --json
 
-      - name: Build release APK
+      - name: Build release APK and diagnose errors
         working-directory: android
+        shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          set +e
+          ./gradlew assembleRelease --no-daemon 2>&1 | tee ../android-build.log
+          build_status=${PIPESTATUS[0]}
+          node ../scripts/diagnose-android-build.mjs ../android-build.log ../build-diagnostics.md
+          exit "$build_status"
 
       - name: Upload APK artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: minlu-studio-android-apk
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: minlu-studio-build-diagnostics
+          path: |
+            android-build.log
+            build-diagnostics.md
+          if-no-files-found: warn
+          retention-days: 30
