@@ -27,6 +27,8 @@ export default function App() {
   const [renameProjectVisible, setRenameProjectVisible] = useState(false);
   const [renameProjectId, setRenameProjectId] = useState('');
   const [renameProjectDraft, setRenameProjectDraft] = useState('');
+  const [renameObjectVisible, setRenameObjectVisible] = useState(false);
+  const [renameObjectDraft, setRenameObjectDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'Explorer' | 'Properties' | 'Script'>('Explorer');
   const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
@@ -72,6 +74,24 @@ export default function App() {
     setRenameProjectId(project.id);
     setRenameProjectDraft(project.name);
     setRenameProjectVisible(true);
+  };
+  const renameSelectedObject = () => {
+    if (!selected) return;
+    setRenameObjectDraft(selected.name);
+    setRenameObjectVisible(true);
+  };
+  const commitObjectRename = () => {
+    const name = renameObjectDraft.trim();
+    if (!name || !selected) { Alert.alert('Object name required', 'Enter a name for this object.'); return; }
+    setObjects(prev => prev.map(o => o.id === selected.id ? { ...o, name } : o));
+    setRenameObjectVisible(false);
+  };
+  const duplicateSelected = () => {
+    if (!selected) return;
+    const copy: SceneObject = { ...selected, id: String(Date.now()) + '-copy', name: selected.name + ' Copy', position: [selected.position[0] + 1.5, selected.position[1], selected.position[2] + 1.5], rotation: [...selected.rotation] as [number, number, number], scale: [...selected.scale] as [number, number, number] };
+    setObjects(prev => [...prev, copy]);
+    setSelectedId(copy.id);
+    setActiveTab('Properties');
   };
   const renameProject = () => {
     const name = renameProjectDraft.trim();
@@ -213,7 +233,9 @@ export default function App() {
             <TouchableOpacity style={styles.tool} onPress={() => add('Box')}><Text style={styles.toolIcon}>▧</Text><Text style={styles.toolText}>BOX</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={() => add('Sphere')}><Text style={styles.toolIcon}>◉</Text><Text style={styles.toolText}>SPHERE</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={() => add('Cylinder')}><Text style={styles.toolIcon}>▤</Text><Text style={styles.toolText}>CYLINDER</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.tool} onPress={duplicateSelected}><Text style={styles.toolIcon}>▣</Text><Text style={styles.toolText}>DUPLICATE</Text></TouchableOpacity>
             <View style={styles.toolDivider} />
+            <TouchableOpacity style={styles.tool} onPress={() => setAngle({ x: 0.45, y: 0.7 })}><Text style={styles.toolIcon}>⌖</Text><Text style={styles.toolText}>RESET VIEW</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={removeSelected}><Text style={styles.toolIcon}>⌫</Text><Text style={styles.toolText}>DELETE</Text></TouchableOpacity>
           </View>
         </View>
@@ -221,8 +243,8 @@ export default function App() {
           <View style={styles.tabs}>
             {(['Explorer', 'Properties', 'Script'] as const).map(tab => <TouchableOpacity key={tab} onPress={() => setActiveTab(tab)} style={[styles.tab, activeTab === tab && styles.activeTab]}><Text style={[styles.tabText, activeTab === tab && styles.activeTabText]}>{tab}</Text></TouchableOpacity>)}
           </View>
-          {activeTab === 'Explorer' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>WORKSPACE</Text>{objects.map(o => <TouchableOpacity key={o.id} onPress={() => setSelectedId(o.id)} style={[styles.treeItem, selectedId === o.id && styles.selectedTree]}><Text style={styles.treeIcon}>{o.type === 'Box' ? '▧' : o.type === 'Sphere' ? '◉' : o.type === 'Spawn' ? '⌖' : '▤'}</Text><Text style={styles.treeName}>{o.name}</Text><Text style={styles.treeType}>{o.type === 'Spawn' ? 'Spawn Point' : o.type}</Text></TouchableOpacity>)}</ScrollView>}
-          {activeTab === 'Properties' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>SELECTED OBJECT</Text><Text style={styles.objectName}>{selected?.name || 'No object selected'}</Text>{selected && <>{axisEditor('POSITION', 'position')}{axisEditor('ROTATION', 'rotation')}{axisEditor('SCALE', 'scale')}<TouchableOpacity style={styles.deleteButton} onPress={removeSelected}><Text style={styles.deleteText}>DELETE OBJECT</Text></TouchableOpacity></>}</ScrollView>}
+          {activeTab === 'Explorer' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>WORKSPACE</Text>{objects.map(o => <TouchableOpacity key={o.id} onPress={() => setSelectedId(o.id)} onLongPress={() => { setSelectedId(o.id); setRenameObjectDraft(o.name); setRenameObjectVisible(true); }} delayLongPress={450} style={[styles.treeItem, selectedId === o.id && styles.selectedTree]}><Text style={styles.treeIcon}>{o.type === 'Box' ? '▧' : o.type === 'Sphere' ? '◉' : o.type === 'Spawn' ? '⌖' : '▤'}</Text><Text style={styles.treeName}>{o.name}</Text><Text style={styles.treeType}>{o.type === 'Spawn' ? 'Spawn Point' : o.type}</Text></TouchableOpacity>)}</ScrollView>}
+          {activeTab === 'Properties' && <ScrollView style={styles.panelBody}><Text style={styles.sectionLabel}>SELECTED OBJECT</Text><View style={styles.objectHeading}><Text style={styles.objectName}>{selected?.name || 'No object selected'}</Text>{selected && <TouchableOpacity onPress={renameSelectedObject} style={styles.renameObjectButton}><Text style={styles.renameObjectText}>RENAME</Text></TouchableOpacity>}</View>{selected && <>{axisEditor('POSITION', 'position') }{axisEditor('ROTATION', 'rotation')}{axisEditor('SCALE', 'scale')}<TouchableOpacity style={styles.deleteButton} onPress={removeSelected}><Text style={styles.deleteText}>DELETE OBJECT</Text></TouchableOpacity></>}</ScrollView>}
           {activeTab === 'Script' && <View style={styles.scriptPanel}><Text style={styles.sectionLabel}>LUAU EDITOR</Text><TextInput multiline value={script} onChangeText={setScript} autoCapitalize="none" autoCorrect={false} spellCheck={false} style={styles.codeInput} /><Text style={styles.scriptNote}>Editor only · Luau runtime is not connected yet</Text></View>}
         </View>
       </View>
@@ -240,6 +262,14 @@ export default function App() {
           <Text style={styles.createSubtitle}>Press and hold a project tab to rename it.</Text>
           <TextInput value={renameProjectDraft} onChangeText={setRenameProjectDraft} placeholder="Game name" placeholderTextColor="#75809a" autoFocus style={styles.projectNameInput} />
           <View style={styles.modalActions}><TouchableOpacity onPress={() => setRenameProjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={renameProject} style={styles.createButton}><Text style={styles.createButtonText}>Save name</Text></TouchableOpacity></View>
+        </View></View>
+      </Modal>
+      <Modal transparent visible={renameObjectVisible} animationType="fade" onRequestClose={() => setRenameObjectVisible(false)}>
+        <View style={styles.modalShade}><View style={styles.createCard}>
+          <Text style={styles.createTitle}>Rename object</Text>
+          <Text style={styles.createSubtitle}>Change the name shown in the Explorer.</Text>
+          <TextInput value={renameObjectDraft} onChangeText={setRenameObjectDraft} placeholder="Object name" placeholderTextColor="#75809a" autoFocus style={styles.projectNameInput} />
+          <View style={styles.modalActions}><TouchableOpacity onPress={() => setRenameObjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={commitObjectRename} style={styles.createButton}><Text style={styles.createButtonText}>Save name</Text></TouchableOpacity></View>
         </View></View>
       </Modal>
       <View style={styles.statusbar}><TouchableOpacity style={styles.projectPlus} onPress={() => setCreateProjectVisible(true)}><Text style={styles.projectPlusText}>＋</Text></TouchableOpacity><ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.projectStrip}>{projects.map(p => <TouchableOpacity key={p.id} onPress={() => switchProject(p)} onLongPress={() => beginRenameProject(p)} delayLongPress={450} style={[styles.projectChip, p.id === activeProjectId && styles.projectChipActive]}><Text style={[styles.projectChipText, p.id === activeProjectId && styles.projectChipTextActive]}>{p.name}</Text></TouchableOpacity>)}</ScrollView><Text style={styles.statusLeft}>MINLU STUDIO  •  BUILD 0.2.0</Text><Text style={styles.statusRight}>{objects.length} OBJECTS  •  LANDSCAPE MODE</Text></View>
@@ -285,7 +315,10 @@ const styles = StyleSheet.create({
   treeIcon: { color: '#a895ff', fontSize: 13 },
   treeName: { color: '#e0e5f2', fontSize: 10, flex: 1, fontWeight: '600' },
   treeType: { color: '#78839d', fontSize: 8 },
-  objectName: { color: '#f1f3fb', fontSize: 13, fontWeight: '800', marginBottom: 16 },
+  objectHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  objectName: { color: '#f1f3fb', fontSize: 13, fontWeight: '800', flex: 1 },
+  renameObjectButton: { backgroundColor: '#292443', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 5 },
+  renameObjectText: { color: '#cfc3ff', fontSize: 8, fontWeight: '900' },
   propRow: { marginBottom: 15 },
   propLabel: { color: '#8792ad', fontSize: 8, fontWeight: '900', letterSpacing: 1, marginBottom: 7 },
   axisBox: { flex: 1, backgroundColor: '#1b2233', borderRadius: 5, paddingHorizontal: 6, paddingVertical: 5 },
