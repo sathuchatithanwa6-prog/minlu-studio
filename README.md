@@ -8,6 +8,8 @@ A native mobile 3D creation studio for Android and iOS. The app is designed for 
 - Add Box, Sphere, and Cylinder primitives.
 - Scene Explorer and object selection.
 - Editable position, rotation, and scale values.
+- Scene updates without remounting the 3D viewport for every edit.
+- Local project save and automatic recovery using device storage.
 - Luau text editor foundation.
 
 ## Build
@@ -17,6 +19,6 @@ A native mobile 3D creation studio for Android and iOS. The app is designed for 
 - iOS build: `eas build --platform ios --profile production` (requires Apple Developer account and Apple signing).
 
 ## Important implementation status
-This is the initial native editor foundation, not a complete Roblox Studio replacement. Luau execution, Roblox place-file compatibility, Roblox authentication, cloud collaboration, asset pipeline, and Roblox publishing are not implemented. The current Save control is a placeholder and does not yet write a native project file.
+This is the initial native editor foundation, not a complete Roblox Studio replacement. Luau execution, Roblox place-file compatibility, Roblox authentication, cloud collaboration, asset pipeline, and Roblox publishing are not implemented. The Save control writes the current scene and script to the app's local device storage. Automatic saving also runs after edits. Portable project-file import/export is not implemented yet.
 
 The app is not an official Roblox product and does not claim to provide Roblox Studio's proprietary capabilities.
