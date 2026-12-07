@@ -37,6 +37,11 @@ jobs:
       - name: Generate Android native project
         run: CI=1 npx expo prebuild --platform android
 
+      - name: Diagnose Expo Android autolinking
+        run: |
+          npm ls expo-modules-autolinking expo-gl expo-three --all || true
+          npx expo-modules-autolinking resolve -p android --json
+
       - name: Build release APK
         working-directory: android
         run: |
