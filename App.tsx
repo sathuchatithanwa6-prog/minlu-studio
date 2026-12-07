@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, PanResponder, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView } from 'react-native';
 import { GLView } from 'expo-gl';
 import { Renderer } from 'expo-three';
@@ -6,6 +7,8 @@ import * as THREE from 'three';
 
 type Primitive = 'Box' | 'Sphere' | 'Cylinder';
 type SceneObject = { id: string; name: string; type: Primitive; position: [number, number, number]; rotation: [number, number, number]; scale: [number, number, number] };
+
+const PROJECT_KEY = 'minlu-studio-project-v1';
 
 const makeObject = (type: Primitive, n: number): SceneObject => ({
   id: String(Date.now()) + '-' + n, name: type + n, type,
@@ -20,6 +23,16 @@ export default function App() {
   const [angle, setAngle] = useState({ x: 0.45, y: 0.7 });
   const [revision, setRevision] = useState(0);
   const selected = objects.find(o => o.id === selectedId) || objects[0];
+
+  useEffect(() => {
+    AsyncStorage.getItem(PROJECT_KEY).then(raw => {
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (Array.isArray(saved.objects)) setObjects(saved.objects);
+      if (typeof saved.script === 'string') setScript(saved.script);
+      if (saved.selectedId) setSelectedId(saved.selectedId);
+    }).catch(() => Alert.alert('Project load failed', 'The saved project could not be opened.'));
+  }, []);
 
   const add = (type: Primitive) => {
     const next = makeObject(type, objects.length + 1);
@@ -90,7 +103,14 @@ export default function App() {
 
   useEffect(() => { setRevision(v => v + 1); }, [objects, selectedId]);
 
-  const exportScene = () => Alert.alert('Project saved', 'Scene data is ready to export. Native file export will be added in the next build.');
+  const saveProject = async () => {
+    try {
+      await AsyncStorage.setItem(PROJECT_KEY, JSON.stringify({ version: 1, objects, selectedId, script, savedAt: new Date().toISOString() }));
+      Alert.alert('Saved', 'Project saved on this device.');
+    } catch {
+      Alert.alert('Save failed', 'Unable to save this project on the device.');
+    }
+  };
   const axisEditor = (label: string, key: 'position' | 'rotation' | 'scale') => (
     <View style={styles.propRow}>
       <Text style={styles.propLabel}>{label}</Text>
@@ -108,7 +128,7 @@ export default function App() {
       <StatusBar hidden />
       <View style={styles.topbar}>
         <View style={styles.brand}><View style={styles.logo}><Text style={styles.logoText}>M</Text></View><View><Text style={styles.brandName}>MINLU STUDIO</Text><Text style={styles.brandSub}>MOBILE 3D CREATOR</Text></View></View>
-        <View style={styles.topActions}><Text style={styles.status}>● LOCAL PROJECT</Text><TouchableOpacity style={styles.saveButton} onPress={exportScene}><Text style={styles.saveText}>SAVE</Text></TouchableOpacity></View>
+        <View style={styles.topActions}><Text style={styles.status}>● LOCAL PROJECT</Text><TouchableOpacity style={styles.saveButton} onPress={saveProject}><Text style={styles.saveText}>SAVE</Text></TouchableOpacity></View>
       </View>
       <View style={styles.workspace}>
         <View style={styles.viewport}>
