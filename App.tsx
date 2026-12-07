@@ -21,7 +21,9 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<'Explorer' | 'Properties' | 'Script'>('Explorer');
   const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
   const [angle, setAngle] = useState({ x: 0.45, y: 0.7 });
-  const [revision, setRevision] = useState(0);
+  const loadedRef = useRef(false);
+  const editorState = useRef({ objects, selectedId, angle });
+  editorState.current = { objects, selectedId, angle };
   const selected = objects.find(o => o.id === selectedId) || objects[0];
 
   useEffect(() => {
@@ -30,9 +32,21 @@ export default function App() {
       const saved = JSON.parse(raw);
       if (Array.isArray(saved.objects)) setObjects(saved.objects);
       if (typeof saved.script === 'string') setScript(saved.script);
-      if (saved.selectedId) setSelectedId(saved.selectedId);
-    }).catch(() => Alert.alert('Project load failed', 'The saved project could not be opened.'));
+      setSelectedId(saved.selectedId || saved.objects?.[0]?.id || null);
+      loadedRef.current = true;
+    }).catch(() => {
+      loadedRef.current = true;
+      Alert.alert('Project load failed', 'The saved project could not be opened.');
+    });
   }, []);
+
+  useEffect(() => {
+    if (!loadedRef.current) return;
+    const timer = setTimeout(() => {
+      AsyncStorage.setItem(PROJECT_KEY, JSON.stringify({ version: 1, objects, selectedId, script, savedAt: new Date().toISOString() })).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [objects, selectedId, script]);
 
   const add = (type: Primitive) => {
     const next = makeObject(type, objects.length + 1);
@@ -73,35 +87,52 @@ export default function App() {
     const light = new THREE.DirectionalLight(0xffffff, 2.2);
     light.position.set(5, 8, 6);
     scene.add(light);
-    const grid = new THREE.GridHelper(30, 30, 0x53617c, 0x293247);
-    scene.add(grid);
-    const axes = new THREE.AxesHelper(2);
-    scene.add(axes);
+    scene.add(new THREE.GridHelper(30, 30, 0x53617c, 0x293247));
+    scene.add(new THREE.AxesHelper(2));
     const group = new THREE.Group();
     scene.add(group);
-    objects.forEach(o => {
-      const geometry = o.type === 'Box' ? new THREE.BoxGeometry(1, 1, 1) : o.type === 'Sphere' ? new THREE.SphereGeometry(0.65, 24, 16) : new THREE.CylinderGeometry(0.55, 0.55, 1, 24);
-      const material = new THREE.MeshStandardMaterial({ color: o.id === selectedId ? 0x8b6cff : 0x47c7df, roughness: 0.55, metalness: 0.12 });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(...o.position);
-      mesh.rotation.set(...o.rotation);
-      mesh.scale.set(...o.scale);
-      group.add(mesh);
-    });
+    let lastSignature = '';
     let frame = 0;
+
+    const syncObjects = (items: SceneObject[], selected: string | null) => {
+      const signature = JSON.stringify([items, selected]);
+      if (signature === lastSignature) return;
+      lastSignature = signature;
+      group.children.forEach(child => {
+        const mesh = child as THREE.Mesh;
+        mesh.geometry?.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) material.forEach(m => m.dispose());
+        else material?.dispose();
+      });
+      group.clear();
+      items.forEach(o => {
+        const geometry = o.type === 'Box' ? new THREE.BoxGeometry(1, 1, 1) : o.type === 'Sphere' ? new THREE.SphereGeometry(0.65, 24, 16) : new THREE.CylinderGeometry(0.55, 0.55, 1, 24);
+        const material = new THREE.MeshStandardMaterial({ color: o.id === selected ? 0x8b6cff : 0x47c7df, roughness: 0.55, metalness: 0.12 });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(...o.position);
+        mesh.rotation.set(...o.rotation);
+        mesh.scale.set(...o.scale);
+        group.add(mesh);
+      });
+    };
+
     const render = () => {
       frame = requestAnimationFrame(render);
+      const state = editorState.current;
+      syncObjects(state.objects, state.selectedId);
       const radius = 11;
-      camera.position.set(radius * Math.cos(angle.x) * Math.sin(angle.y), radius * Math.sin(angle.x) + 3, radius * Math.cos(angle.x) * Math.cos(angle.y));
+      camera.position.set(radius * Math.cos(state.angle.x) * Math.sin(state.angle.y), radius * Math.sin(state.angle.x) + 3, radius * Math.cos(state.angle.x) * Math.cos(state.angle.y));
       camera.lookAt(0, 0.5, 0);
       renderer.render(scene, camera);
       gl.endFrameEXP();
     };
     render();
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      renderer.dispose?.();
+    };
   };
-
-  useEffect(() => { setRevision(v => v + 1); }, [objects, selectedId]);
 
   const saveProject = async () => {
     try {
@@ -134,7 +165,7 @@ export default function App() {
         <View style={styles.viewport}>
           <View style={styles.viewportHeader}><Text style={styles.viewportTitle}>3D VIEWPORT</Text><Text style={styles.viewportHint}>DRAG TO ORBIT</Text></View>
           <View style={styles.glWrap} {...responder.panHandlers}>
-            <GLView key={revision} style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
+            <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
             <View pointerEvents="none" style={styles.axisBadge}><Text style={styles.axisBadgeText}>X  Y  Z</Text></View>
           </View>
           <View style={styles.toolbar}>
