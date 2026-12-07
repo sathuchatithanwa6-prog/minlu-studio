@@ -32,6 +32,11 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Initialize diagnostics files
+        run: |
+          printf "# Minlu Studio Android Build Diagnostics\n\nBuild has not started yet.\n" > build-diagnostics.md
+          : > android-build.log
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
