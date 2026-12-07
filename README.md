@@ -11,6 +11,8 @@ A native mobile 3D creation studio for Android and iOS. The app is designed for 
 - Add Box, Sphere, and Cylinder primitives.
 - Scene Explorer and object selection.
 - Editable position, rotation, and scale values.
+- Undo and redo history for scene-object edits (up to 50 previous scene states).
+- Per-object color selection with saved color values.
 - Scene updates without remounting the 3D viewport for every edit.
 - Local project save and automatic recovery using device storage.
 - Luau text editor foundation.
