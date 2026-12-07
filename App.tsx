@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Alert, Modal, PanResponder, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView } from 'react-native';
+import { Alert, Modal, PanResponder, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View, ScrollView, Share } from 'react-native';
 import { GLView } from 'expo-gl';
 import { Renderer } from 'expo-three';
 import * as THREE from 'three';
@@ -28,6 +28,10 @@ export default function App() {
   const [renameProjectId, setRenameProjectId] = useState('');
   const [renameProjectDraft, setRenameProjectDraft] = useState('');
   const [renameObjectVisible, setRenameObjectVisible] = useState(false);
+  const [importVisible, setImportVisible] = useState(false);
+  const [importDraft, setImportDraft] = useState('');
+  const [playing, setPlaying] = useState(false);
+  const [playerPosition, setPlayerPosition] = useState<[number, number, number]>([0, 1, 0]);
   const [renameObjectDraft, setRenameObjectDraft] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [undoStack, setUndoStack] = useState<SceneObject[][]>([]);
@@ -38,8 +42,8 @@ export default function App() {
   const [script, setScript] = useState('-- Minlu Studio | Luau editor\nprint("Hello, Minlu!")');
   const [angle, setAngle] = useState({ x: 0.45, y: 0.7 });
   const loadedRef = useRef(false);
-  const editorState = useRef({ objects, selectedId, angle });
-  editorState.current = { objects, selectedId, angle };
+  const editorState = useRef({ objects, selectedId, angle, playing, playerPosition });
+  editorState.current = { objects, selectedId, angle, playing, playerPosition };
   const selected = objects.find(o => o.id === selectedId);
 
   useEffect(() => {
@@ -134,6 +138,32 @@ export default function App() {
     skipHistoryRef.current = true; previousObjectsRef.current = next; setObjects(next);
     setSelectedId(next[0]?.id || null);
   };
+  const exportProject = async () => {
+    const payload = { format: 'minlu-project', version: 1, name: projects.find(p => p.id === activeProjectId)?.name || 'Untitled Game', objects, script, exportedAt: new Date().toISOString() };
+    try { await Share.share({ title: payload.name + ' - Minlu Studio Project', message: JSON.stringify(payload, null, 2) }); }
+    catch { Alert.alert('Export failed', 'Could not open the Android share menu.'); }
+  };
+  const importProject = () => {
+    try {
+      const data = JSON.parse(importDraft);
+      if (data.format !== 'minlu-project' || !Array.isArray(data.objects) || typeof data.script !== 'string') throw new Error('Invalid project format');
+      const valid = data.objects.every((o: any) => o && typeof o.id === 'string' && typeof o.name === 'string' && ['Box','Sphere','Cylinder','Spawn'].includes(o.type) && Array.isArray(o.position) && o.position.length === 3 && Array.isArray(o.rotation) && o.rotation.length === 3 && Array.isArray(o.scale) && o.scale.length === 3);
+      if (!valid) throw new Error('Invalid scene objects');
+      const id = 'project-' + Date.now();
+      const imported: Project = { id, name: typeof data.name === 'string' && data.name.trim() ? data.name.trim() : 'Imported Game', objects: data.objects, script: data.script, updatedAt: new Date().toISOString() };
+      const next = [...projects.map(p => p.id === activeProjectId ? { ...p, objects, script } : p), imported];
+      skipHistoryRef.current = true; previousObjectsRef.current = imported.objects; setUndoStack([]); setRedoStack([]); setProjects(next); setActiveProjectId(id); setObjects(imported.objects); setScript(imported.script); setSelectedId(imported.objects[0]?.id || null);
+      AsyncStorage.setItem(PROJECT_KEY, JSON.stringify(next)).catch(() => Alert.alert('Save failed', 'Imported project could not be saved.'));
+      setImportVisible(false); setImportDraft(''); setActiveTab('Explorer'); Alert.alert('Import complete', 'The project has been added to your project list.');
+    } catch { Alert.alert('Invalid project', 'Paste a valid Minlu Studio project JSON export.'); }
+  };
+  const togglePlay = () => {
+    if (!playing) { const spawn = objects.find(o => o.type === 'Spawn'); setPlayerPosition([spawn?.position[0] || 0, (spawn?.position[1] || 0) + 1.2, spawn?.position[2] || 0]); }
+    setPlaying(value => !value);
+  };
+  const movePlayer = (dx: number, dz: number) => setPlayerPosition(p => [p[0] + dx, p[1], p[2] + dz]);
+  const jumpPlayer = () => { setPlayerPosition(p => [p[0], p[1] + 1.5, p[2]]); setTimeout(() => setPlayerPosition(p => [p[0], Math.max(1, p[1] - 1.5), p[2]]), 350); };
+
   const setSelectedColor = (color: string) => {
     if (!selected) return;
     setObjects(prev => prev.map(o => o.id === selected.id ? { ...o, color } : o));
@@ -183,6 +213,11 @@ export default function App() {
     scene.add(new THREE.AxesHelper(2));
     const group = new THREE.Group();
     scene.add(group);
+    const player = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.8, 4, 8), new THREE.MeshStandardMaterial({ color: 0x8b6cff }));
+    body.position.y = 0.72; player.add(body);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffd7b5 }));
+    head.position.y = 1.38; player.add(head); scene.add(player);
     let lastSignature = '';
     let frame = 0;
 
@@ -214,8 +249,10 @@ export default function App() {
       const state = editorState.current;
       syncObjects(state.objects, state.selectedId);
       const radius = 11;
-      camera.position.set(radius * Math.cos(state.angle.x) * Math.sin(state.angle.y), radius * Math.sin(state.angle.x) + 3, radius * Math.cos(state.angle.x) * Math.cos(state.angle.y));
-      camera.lookAt(0, 0.5, 0);
+      player.visible = state.playing;
+      player.position.set(...state.playerPosition);
+      camera.position.set(radius * Math.cos(state.angle.x) * Math.sin(state.angle.y) + (state.playing ? state.playerPosition[0] : 0), radius * Math.sin(state.angle.x) + 3 + (state.playing ? state.playerPosition[1] - 1 : 0), radius * Math.cos(state.angle.x) * Math.cos(state.angle.y) + (state.playing ? state.playerPosition[2] : 0));
+      camera.lookAt(state.playing ? state.playerPosition[0] : 0, state.playing ? state.playerPosition[1] : 0.5, state.playing ? state.playerPosition[2] : 0);
       renderer.render(scene, camera);
       gl.endFrameEXP();
     };
@@ -259,15 +296,18 @@ export default function App() {
       </View>
       <View style={styles.workspace}>
         <View style={styles.viewport}>
-          <View style={styles.viewportHeader}><Text style={styles.viewportTitle}>3D VIEWPORT</Text><Text style={styles.viewportHint}>DRAG TO ORBIT</Text></View>
+          <View style={styles.viewportHeader}><Text style={styles.viewportTitle}>{playing ? 'LOCAL PLAY TEST' : '3D VIEWPORT'}</Text><Text style={styles.viewportHint}>{playing ? 'LOCAL PREVIEW ONLY' : 'DRAG TO ORBIT'}</Text><TouchableOpacity onPress={togglePlay} style={styles.playButton}><Text style={styles.playButtonText}>{playing ? 'STOP' : '▶ PLAY'}</Text></TouchableOpacity></View>
           <View style={styles.glWrap} {...responder.panHandlers}>
             <GLView style={StyleSheet.absoluteFill} onContextCreate={onContextCreate} />
-            <View pointerEvents="none" style={styles.axisBadge}><Text style={styles.axisBadgeText}>X  Y  Z</Text></View>
+            {!playing && <View pointerEvents="none" style={styles.axisBadge}><Text style={styles.axisBadgeText}>X  Y  Z</Text></View>}
+            {playing && <View style={styles.gameControls}><View style={styles.dpad}><TouchableOpacity style={styles.controlKey} onPress={() => movePlayer(0,-0.5)}><Text style={styles.controlText}>▲</Text></TouchableOpacity><View style={styles.controlRow}><TouchableOpacity style={styles.controlKey} onPress={() => movePlayer(-0.5,0)}><Text style={styles.controlText}>◀</Text></TouchableOpacity><TouchableOpacity style={styles.controlKey} onPress={() => movePlayer(0,0.5)}><Text style={styles.controlText}>▼</Text></TouchableOpacity><TouchableOpacity style={styles.controlKey} onPress={() => movePlayer(0.5,0)}><Text style={styles.controlText}>▶</Text></TouchableOpacity></View></View><TouchableOpacity style={styles.jumpKey} onPress={jumpPlayer}><Text style={styles.controlText}>JUMP</Text></TouchableOpacity></View>}
           </View>
           <View style={styles.toolbar}>
             <TouchableOpacity style={styles.tool} onPress={() => add('Box')}><Text style={styles.toolIcon}>▧</Text><Text style={styles.toolText}>BOX</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={() => add('Sphere')}><Text style={styles.toolIcon}>◉</Text><Text style={styles.toolText}>SPHERE</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={() => add('Cylinder')}><Text style={styles.toolIcon}>▤</Text><Text style={styles.toolText}>CYLINDER</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.tool} onPress={exportProject}><Text style={styles.toolIcon}>⇧</Text><Text style={styles.toolText}>EXPORT</Text></TouchableOpacity>
+            <TouchableOpacity style={styles.tool} onPress={() => { setImportDraft(''); setImportVisible(true); }}><Text style={styles.toolIcon}>⇩</Text><Text style={styles.toolText}>IMPORT</Text></TouchableOpacity>
             <TouchableOpacity style={styles.tool} onPress={duplicateSelected}><Text style={styles.toolIcon}>▣</Text><Text style={styles.toolText}>DUPLICATE</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.tool, !undoStack.length && styles.disabledTool]} onPress={undo} disabled={!undoStack.length}><Text style={styles.toolIcon}>↶</Text><Text style={styles.toolText}>UNDO</Text></TouchableOpacity>
             <TouchableOpacity style={[styles.tool, !redoStack.length && styles.disabledTool]} onPress={redo} disabled={!redoStack.length}><Text style={styles.toolIcon}>↷</Text><Text style={styles.toolText}>REDO</Text></TouchableOpacity>
@@ -301,6 +341,7 @@ export default function App() {
           <View style={styles.modalActions}><TouchableOpacity onPress={() => setRenameProjectVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={renameProject} style={styles.createButton}><Text style={styles.createButtonText}>Save name</Text></TouchableOpacity></View>
         </View></View>
       </Modal>
+      <Modal transparent visible={importVisible} animationType="fade" onRequestClose={() => setImportVisible(false)}><View style={styles.modalShade}><View style={styles.importCard}><Text style={styles.createTitle}>Import project JSON</Text><Text style={styles.createSubtitle}>Paste a Minlu Studio project export below.</Text><TextInput multiline value={importDraft} onChangeText={setImportDraft} autoCapitalize="none" autoCorrect={false} style={styles.importInput} placeholder="Paste project JSON here" placeholderTextColor="#75809a"/><View style={styles.modalActions}><TouchableOpacity onPress={() => setImportVisible(false)} style={styles.cancelButton}><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity><TouchableOpacity onPress={importProject} style={styles.createButton}><Text style={styles.createButtonText}>Import project</Text></TouchableOpacity></View></View></View></Modal>
       <Modal transparent visible={renameObjectVisible} animationType="fade" onRequestClose={() => setRenameObjectVisible(false)}>
         <View style={styles.modalShade}><View style={styles.createCard}>
           <Text style={styles.createTitle}>Rename object</Text>
@@ -340,6 +381,16 @@ const styles = StyleSheet.create({
   toolText: { color: '#9ba6c0', fontSize: 7, fontWeight: '900', letterSpacing: 0.5 },
   toolDivider: { height: 28, width: 1, backgroundColor: '#30384c' },
   disabledTool: { opacity: 0.3 },
+  playButton: { backgroundColor: '#38a879', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 5 },
+  playButtonText: { color: '#fff', fontSize: 8, fontWeight: '900' },
+  gameControls: { position: 'absolute', left: 14, right: 14, bottom: 14, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' },
+  dpad: { alignItems: 'center', gap: 5 },
+  controlRow: { flexDirection: 'row', gap: 5 },
+  controlKey: { width: 34, height: 34, borderRadius: 8, backgroundColor: '#252d40dd', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#8b79cf' },
+  controlText: { color: '#fff', fontSize: 10, fontWeight: '900' },
+  jumpKey: { width: 58, height: 42, borderRadius: 22, backgroundColor: '#7558dcdd', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#b6a5ff' },
+  importCard: { width: '82%', maxWidth: 560, height: '80%', backgroundColor: '#151b2a', borderColor: '#353d56', borderWidth: 1, borderRadius: 14, padding: 20 },
+  importInput: { flex: 1, backgroundColor: '#0b101c', borderWidth: 1, borderColor: '#3b4560', borderRadius: 8, padding: 12, color: '#fff', fontSize: 10, textAlignVertical: 'top', fontFamily: 'monospace' },
   colorRow: { flexDirection: 'row', gap: 7, marginBottom: 15 },
   colorSwatch: { width: 19, height: 19, borderRadius: 10, borderWidth: 1, borderColor: '#59647d' },
   colorSwatchActive: { borderWidth: 3, borderColor: '#ffffff' },
