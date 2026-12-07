@@ -35,12 +35,17 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Align Expo native packages with SDK 54
+        run: |
+          npx expo install expo-file-system
+          npx expo install --check
+
       - name: Generate Android native project
         run: CI=1 npx expo prebuild --platform android
 
       - name: Diagnose Expo Android autolinking
         run: |
-          npm ls expo-modules-autolinking expo-gl expo-three expo-asset --all || true
+          npm ls expo-modules-autolinking expo-gl expo-three expo-asset expo-file-system --all || true
           npx expo-modules-autolinking resolve -p android --json
 
       - name: Build release APK and diagnose errors
