@@ -30,3 +30,17 @@ The app is not an official Roblox product and does not claim to provide Roblox S
 ## Project management update
 - Rename an existing game project by pressing and holding its project tab.
 - Manual Save preserves the full project list and updates the active project.
+
+
+## Roblox integration compliance
+Minlu Studio will only connect to Roblox through documented and approved Roblox Open Cloud APIs and OAuth 2.0. It will not use Roblox passwords, browser cookies, session tokens, private endpoints, scraping, or request another user's API key.
+
+- Request only the minimum OAuth scopes needed for the feature the user chooses.
+- Use OAuth authorization code flow with PKCE for the mobile app; never embed a client secret in the APK or IPA.
+- Show the permissions being requested and require the Roblox account owner to approve them on Roblox.
+- Keep Roblox-connected features disabled until the app is registered and has the required Roblox review/authorization.
+- Respect token expiry and revocation. If API access is lost, remove data obtained through Roblox APIs as required by Roblox policy.
+- Do not sell Roblox API data, use it for AI/model training, or track/profile Roblox users outside supported Roblox identifiers and APIs.
+- Do not claim that Minlu Studio is an official Roblox product or that local preview is a live Roblox session.
+
+Roblox OAuth app registration/publishing requires the app developer to be ID verified. Roblox account owners must be at least 13 to authorize OAuth apps. These checks will not be bypassed.
