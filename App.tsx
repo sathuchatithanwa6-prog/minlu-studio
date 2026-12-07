@@ -200,7 +200,7 @@ export default function App() {
       group.clear();
       items.forEach(o => {
         const geometry = (o.type === 'Box' || o.type === 'Spawn') ? new THREE.BoxGeometry(1, 1, 1) : o.type === 'Sphere' ? new THREE.SphereGeometry(0.65, 24, 16) : new THREE.CylinderGeometry(0.55, 0.55, 1, 24);
-        const material = new THREE.MeshStandardMaterial({ color: o.id === selected ? 0x8b6cff : (o.color || (o.type === 'Spawn' ? '#38c9a0' : '#47c7df')), roughness: 0.55, metalness: 0.12 });
+        const material = new THREE.MeshStandardMaterial({ color: o.color || (o.type === 'Spawn' ? '#38c9a0' : '#47c7df'), emissive: o.id === selected ? 0x24174f : 0x000000, roughness: 0.55, metalness: 0.12 });
         const mesh = new THREE.Mesh(geometry, material);
         mesh.position.set(...o.position);
         mesh.rotation.set(...o.rotation);
